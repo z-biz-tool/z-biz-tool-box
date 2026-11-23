@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Input, message } from "antd";
+import { Button, Input, Tooltip, message } from "antd";
 import {
   SearchOutlined,
   AppstoreOutlined,
   SettingOutlined,
   StarOutlined,
+  StarFilled,
   RocketOutlined,
   KeyOutlined,
   ToolOutlined,
@@ -66,6 +67,7 @@ export function Spotlight({
   const inputRef = useRef<any>(null);
 
   const starred = useUiStore((s) => s.starred);
+  const toggleStar = useUiStore((s) => s.toggleStar);
   const recent = useUiStore((s) => s.recent);
   const disabled = useUiStore((s) => s.disabled);
   const sourcesCount = useUiStore((s) => s.marketSources.length);
@@ -109,6 +111,23 @@ export function Spotlight({
     return out;
   }, [extPlugins]);
 
+  const availableTools = useMemo(() => [...allTools, ...extFeatures], [allTools, extFeatures]);
+  const starredTools = useMemo(
+    () => starred.flatMap((key) => availableTools.filter((tool) => tool.key === key)),
+    [starred, availableTools],
+  );
+  const recentTools = useMemo(
+    () => recent.flatMap((key) => availableTools.filter((tool) => tool.key === key)),
+    [recent, availableTools],
+  );
+
+  useEffect(() => {
+    const selected = activeNav === "starred" ? starredTools : activeNav === "recent" ? recentTools : null;
+    if (selected && activeCategory !== "all" && !selected.some((tool) => tool.key === activeCategory)) {
+      setActiveCategory("all");
+    }
+  }, [activeNav, activeCategory, starredTools, recentTools]);
+
   const items = useMemo(() => {
     const q = query.trim().toLowerCase();
     let pool: ToolMeta[] = [];
@@ -116,15 +135,15 @@ export function Spotlight({
     if (activeNav === "all") {
       // 「所有功能」= 内置 + 外部插件；「内置插件」只给内置 ——
       // 两项内容一样的话，左栏第二项就是死按钮。
-      pool = [...allTools, ...extFeatures];
+      pool = availableTools;
     } else if (activeNav === "builtin") {
       pool = allTools;
     } else if (activeNav === "external") {
       pool = extFeatures;
     } else if (activeNav === "starred") {
-      pool = starred.map((k) => allTools.find((t) => t.key === k)).filter(Boolean) as ToolMeta[];
+      pool = starredTools;
     } else if (activeNav === "recent") {
-      pool = recent.map((k) => allTools.find((t) => t.key === k)).filter(Boolean) as ToolMeta[];
+      pool = recentTools;
     }
 
     if ((activeNav === "all" || activeNav === "builtin") && activeCategory !== "all") {
@@ -146,7 +165,7 @@ export function Spotlight({
     }
 
     return pool;
-  }, [activeNav, activeCategory, query, allTools, extFeatures, starred, recent]);
+  }, [activeNav, activeCategory, query, allTools, extFeatures, availableTools, starredTools, recentTools, starred, recent]);
 
   useEffect(() => {
     if (items.length > 0 && (!activeKey || !items.find((t) => t.key === activeKey))) {
@@ -158,7 +177,9 @@ export function Spotlight({
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       // 输入法组字期间的 Enter/方向键属于输入法，不是"打开工具"
-      if (e.isComposing) return;
+      if (e.isComposing || e.keyCode === 229 || e.defaultPrevented) return;
+      if (e.key !== "Escape" && e.target !== inputRef.current?.input) return;
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
       // 右侧是设置内容时，方向键/回车不该去操作背后的工具列表；
       // Esc 交给 App（回工具列表，再按一次才隐藏窗口）
       if (paneKey) return;
@@ -310,7 +331,7 @@ export function Spotlight({
                 setActiveNav("starred");
                 setActiveCategory("all");
               }}
-              badge={starred.length}
+              badge={starredTools.length}
             />
             <NavItem
               icon={<RocketOutlined style={{ color: "#06b6d4" }} />}
@@ -321,7 +342,7 @@ export function Spotlight({
                 setActiveNav("recent");
                 setActiveCategory("all");
               }}
-              badge={recent.length}
+              badge={recentTools.length}
             />
           </NavSection>
           <NavSection title="设置">
@@ -459,12 +480,11 @@ export function Spotlight({
 
           {activeNav === "starred" && (
             <NavSection title="收藏的工具">
-              {starred.length === 0 ? (
-                <EmptyHint text="还没有收藏" sub="工具右上角星标后会出现在这里" />
+              {starredTools.length === 0 ? (
+                <EmptyHint text="还没有收藏" sub="点击工具行右侧星标即可收藏" />
               ) : (
-                starred.map((k) => {
-                  const t = allTools.find((x) => x.key === k);
-                  if (!t) return null;
+                starredTools.map((t) => {
+                  const k = t.key;
                   return (
                     <NavItem
                       key={k}
@@ -483,12 +503,11 @@ export function Spotlight({
 
           {activeNav === "recent" && (
             <NavSection title="最近使用">
-              {recent.length === 0 ? (
+              {recentTools.length === 0 ? (
                 <EmptyHint text="还没有记录" sub="打开一个工具后会自动记录" />
               ) : (
-                recent.map((k) => {
-                  const t = allTools.find((x) => x.key === k);
-                  if (!t) return null;
+                recentTools.map((t) => {
+                  const k = t.key;
                   return (
                     <NavItem
                       key={k}
@@ -611,7 +630,7 @@ export function Spotlight({
                     ? "浏览器预览没有桌面能力；桌面版请检查插件目录与权限声明"
                     : "把插件放进插件目录后会自动出现"
                   : activeNav === "starred"
-                  ? "在工具右上角点星标即可收藏"
+                  ? "在工具行右侧点星标即可收藏"
                   : activeNav === "recent"
                   ? "打开任意工具后会出现在这里"
                   : "工具被禁用时不会出现在这里，可在偏好设置里重新启用"}
@@ -624,6 +643,8 @@ export function Spotlight({
                   key={t.key}
                   tool={t}
                   active={t.key === activeKey}
+                  starred={starred.includes(t.key)}
+                  onToggleStar={() => toggleStar(t.key)}
                   onClick={() => onSelect(t.key)}
                   onHover={() => setActiveKey(t.key)}
                 />
@@ -836,29 +857,23 @@ function TabButton({ children, active }: { children: React.ReactNode; active?: b
 function FeatureRow({
   tool,
   active,
+  starred,
+  onToggleStar,
   onClick,
   onHover,
 }: {
   tool: ToolMeta;
   active: boolean;
+  starred: boolean;
+  onToggleStar: () => void;
   onClick: () => void;
   onHover: () => void;
 }) {
   return (
     <div
       data-sp-idx={tool.key}
-      onClick={onClick}
       onMouseEnter={onHover}
-      role="button"
-      tabIndex={0}
-      aria-label={`${tool.label}：${tool.description}`}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          e.stopPropagation();
-          onClick();
-        }
-      }}
+      onFocus={onHover}
       style={{
         display: "flex",
         alignItems: "center",
@@ -904,6 +919,25 @@ function FeatureRow({
           />
         </>
       )}
+      <button
+        type="button"
+        aria-label={`${tool.label}：${tool.description}`}
+        onClick={onClick}
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 12,
+          flex: 1,
+          minWidth: 0,
+          padding: 0,
+          border: 0,
+          background: "transparent",
+          color: "inherit",
+          font: "inherit",
+          textAlign: "left",
+          cursor: "pointer",
+        }}
+      >
       <span
         style={{
           display: "inline-flex",
@@ -969,6 +1003,18 @@ function FeatureRow({
       >
         {tool.description}
       </span>
+      </button>
+      <Tooltip title={starred ? "取消收藏" : "收藏工具"}>
+        <Button
+          type="text"
+          size="small"
+          aria-label={`${starred ? "取消收藏" : "收藏"}${tool.label}`}
+          aria-pressed={starred}
+          icon={starred ? <StarFilled /> : <StarOutlined />}
+          onClick={onToggleStar}
+          style={{ flexShrink: 0, color: starred ? "var(--ant-color-primary)" : "var(--ant-color-text-secondary)" }}
+        />
+      </Tooltip>
     </div>
   );
 }
