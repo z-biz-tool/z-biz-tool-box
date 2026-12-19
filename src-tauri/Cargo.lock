@@ -597,10 +597,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "cap-img"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d9aa86f18de0eb14c8b18ee308daa076bb09686f6990e479c51e192b51d32501"
+dependencies = [
+ "base64 0.22.1",
+ "image",
+ "kamadak-exif",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "cap-screen"
 version = "0.1.0"
 dependencies = [
- "cap-img",
+ "cap-img 0.4.0",
  "image",
  "serde",
  "xcap",
@@ -7368,11 +7381,11 @@ dependencies = [
 
 [[package]]
 name = "z-biz-tool-box"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "base64 0.22.1",
  "cap-hub",
- "cap-img",
+ "cap-img 0.4.0 (registry+https://github.com/rust-lang/crates.io-index)",
  "cap-screen",
  "chrono",
  "getrandom 0.2.17",
